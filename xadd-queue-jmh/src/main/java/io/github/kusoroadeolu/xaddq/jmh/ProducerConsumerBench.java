@@ -1,11 +1,11 @@
 package io.github.kusoroadeolu.xaddq.jmh;
 
-import io.github.kusoroadeolu.xaddq.ConcurrentQueue;
-import io.github.kusoroadeolu.xaddq.FAAArrayQueue;
-import io.github.kusoroadeolu.xaddq.LPRQueue;
-import io.github.kusoroadeolu.xaddq.Xadd;
+import io.github.kusoroadeolu.xaddq.*;
 import org.openjdk.jmh.annotations.*;
 import org.openjdk.jmh.infra.Blackhole;
+import org.openjdk.jmh.runner.Runner;
+import org.openjdk.jmh.runner.options.Options;
+import org.openjdk.jmh.runner.options.OptionsBuilder;
 
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -14,9 +14,9 @@ import static io.github.kusoroadeolu.xaddq.jmh.JvmArgs.*;
 
 @BenchmarkMode(Mode.Throughput)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
-@Warmup(iterations = 3, time = 1)
-@Measurement(iterations = 7, time = 1)
-@Fork(value = 3, jvmArgs = {I_HEAP_ARG, M_HEAP_ARG, GC_TYPE_ARG})
+@Warmup(iterations = 5, time = 1)
+@Measurement(iterations = 10, time = 1)
+@Fork(value = 1, jvmArgs = {I_HEAP_ARG, M_HEAP_ARG, GC_TYPE_ARG})
 public class ProducerConsumerBench {
 
 
@@ -25,13 +25,13 @@ public class ProducerConsumerBench {
 
     @State(Scope.Benchmark)
     public static class QueueState {
-        @Param({"FAAQueue", "LRPQueue"})
+        @Param({ "BasketQueue"})
         public String queueType;
 
-        @Param({"Xadd", "AggregatingXadd"})
+        @Param({"Xadd"})
         public String xaddType;
 
-        @Param({"100"})
+        @Param({"50"})
         public long additionalWork;
 
         public ConcurrentQueue<Object> queue;
@@ -46,13 +46,14 @@ public class ProducerConsumerBench {
             while (queue.dequeue() != null);
         }
 
-      static ConcurrentQueue<Object> newQueue(String type, String xaddType) {
+        static ConcurrentQueue<Object> newQueue(String type, String xaddType) {
             Xadd.Kind k = xaddType.equalsIgnoreCase("xadd") ? Xadd.Kind.XADD : Xadd.Kind.AGG_XADD;
-            switch (type) {
-                case "FAAQueue": return new FAAArrayQueue<>(k);
-                case "LRPQueue" : return new LPRQueue<>(k);
-                default: throw new IllegalArgumentException("Unknown queue type: " + type);
-            }
+            return switch (type) {
+                case "FAAQueue" -> new FAAArrayQueue<>(k);
+                case "LRPQueue" -> new LPRQueue<>(k);
+                case "BasketQueue" -> new BasketFAAQueue<>();
+                default -> throw new IllegalArgumentException("Unknown queue type: " + type);
+            };
         }
     }
 
@@ -62,13 +63,30 @@ public class ProducerConsumerBench {
     }
 
 
+//    @Benchmark
+//    @OperationsPerInvocation(2)
+//    @Threads(8)
+//    public void enqDeqPairs(QueueState s, Blackhole bh) {
+//        s.queue.enqueue(PAYLOAD);
+//        randomWork(s.additionalWork);
+//        Object o = s.queue.dequeue();
+//        bh.consume(o);
+//        randomWork(s.additionalWork);
+//    }
+
+    final static int BURST = 8;
+
     @Benchmark
-    @OperationsPerInvocation(2)
+    @OperationsPerInvocation(BURST + 1)
     @Threads(8)
-    public void enqDeqPairs(QueueState s, Blackhole bh) {
-        s.queue.enqueue(PAYLOAD);
+    public void burstPairs(QueueState s, Blackhole bh) {
+        for (int i = 0; i < BURST; ++i) {
+            s.queue.enqueue(PAYLOAD);
+        }
+
         randomWork(s.additionalWork);
         Object o = s.queue.dequeue();
+
         bh.consume(o);
         randomWork(s.additionalWork);
     }
@@ -87,26 +105,34 @@ public class ProducerConsumerBench {
         }
     }
 
-    @Benchmark
-    @Group("producerConsumer")
-    @GroupThreads(4)
-    public void producer(QueueState s) {
-        s.queue.enqueue(PAYLOAD);
-        randomWork(s.additionalWork);
-    }
+//    @Benchmark
+//    @Group("producerConsumer")
+//    @GroupThreads(4)
+//    public void producer(QueueState s) {
+//        s.queue.enqueue(PAYLOAD);
+//        randomWork(s.additionalWork);
+//    }
+//
+//    @Benchmark
+//    @Group("producerConsumer")
+//    @GroupThreads(4)
+//    public void consumer(QueueState s, ConsumerCounters c, Blackhole bh) {
+//        Object o = s.queue.dequeue();
+//        if (o != null) {
+//            c.successfulDeq++;
+//            bh.consume(o);
+//        } else {
+//            c.queueEmpty++;
+//        }
+//        randomWork(s.additionalWork);
+//    }
 
-    @Benchmark
-    @Group("producerConsumer")
-    @GroupThreads(4)
-    public void consumer(QueueState s, ConsumerCounters c, Blackhole bh) {
-        Object o = s.queue.dequeue();
-        if (o != null) {
-            c.successfulDeq++;
-            bh.consume(o);
-        } else {
-            c.queueEmpty++;
-        }
-        randomWork(s.additionalWork);
+    void main() throws Exception {
+        Options opt = new OptionsBuilder()
+                .include(ProducerConsumerBench.class.getSimpleName())
+                .addProfiler("jfr", "dir=C:\\jfr-counter-output")
+                .build();
+        new Runner(opt).run();
     }
 }
 

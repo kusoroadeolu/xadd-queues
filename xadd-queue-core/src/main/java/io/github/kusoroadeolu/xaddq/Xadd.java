@@ -1,16 +1,14 @@
 package io.github.kusoroadeolu.xaddq;
 
 import io.github.kusoroadeolu.afc.AggregatingXadd;
-
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
+import io.github.kusoroadeolu.atomica.PaddedAtomicInt64;
 
 public interface Xadd {
         long fetchAndIncrement();
-        long get();
-        boolean compareAndSet(long t, long h);
+        long value();
+        boolean compareAndSwap(long t, long h);
 
-    public  enum Kind {
+        enum Kind {
         XADD, AGG_XADD
         }
 
@@ -30,44 +28,32 @@ public interface Xadd {
         }
 
         @Override
-        public long get() {
+        public long value() {
             return xadd.get();
         }
 
         @Override
-        public boolean compareAndSet(long t, long h) {
+        public boolean compareAndSwap(long t, long h) {
             return xadd.compareAndSet(t, h);
         }
     }
 
 
-    static class DefaultXadd implements Xadd {
-        volatile long value;
+    static class DefaultXadd extends PaddedAtomicInt64 implements Xadd {
 
 
         public long fetchAndIncrement() {
-            return (long) VALUE.getAndAdd(this, 1);
+            return fetchAndAdd(1);
         }
 
         @Override
-        public long get() {
-            return value;
+        public long value() {
+            return getVolatile();
         }
 
         @Override
-        public boolean compareAndSet(long t, long h) {
-            return VALUE.compareAndSet(this, t, h);
-        }
-
-        static final VarHandle VALUE;
-
-        static {
-            var l = MethodHandles.lookup();
-            try {
-                VALUE = l.findVarHandle(DefaultXadd.class, "value", long.class);
-            }catch (Exception e){
-                throw new ExceptionInInitializerError(e);
-            }
+        public boolean compareAndSwap(long t, long h) {
+            return compareAndSet(t, h);
         }
 
 

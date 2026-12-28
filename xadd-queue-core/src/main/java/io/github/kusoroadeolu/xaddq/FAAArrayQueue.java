@@ -131,7 +131,7 @@ public class FAAArrayQueue<E> extends FAAQueueConsumerRPad<E> implements Concurr
     public E dequeue() {
         var c = consumerNode;
 
-        if (c.deq.get() >= c.enq.get() && c.next == null) return null;
+        if (c.deq.value() >= c.enq.value() && c.next == null) return null;
 
         for (;;) {
             var xadd = c.deq;
@@ -163,7 +163,7 @@ public class FAAArrayQueue<E> extends FAAQueueConsumerRPad<E> implements Concurr
         public Node(E item, Xadd.Kind kind) {
             this(kind);
             ITEMS.set(items, 0, item);
-            enq.compareAndSet(0, 1);
+            enq.compareAndSwap(0, 1);
         }
 
         public Node(Xadd.Kind kind) {

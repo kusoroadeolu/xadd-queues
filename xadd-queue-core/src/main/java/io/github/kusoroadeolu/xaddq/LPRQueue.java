@@ -76,7 +76,6 @@ public class LPRQueue<E> extends LPRQProducerRPad<E> implements ConcurrentQueue<
 
     @Override
     public boolean enqueue(E e) {
-
         for (;;) {
             CRQ<E> producerCrq = this.producerCrq;
             CRQ<E> next;
@@ -114,8 +113,8 @@ public class LPRQueue<E> extends LPRQProducerRPad<E> implements ConcurrentQueue<
             this.items = new Cell[capacity];
             this.producerXadd = Xadd.ofKind(kind);
             this.consumerXadd = Xadd.ofKind(kind);
-            producerXadd.compareAndSet(0, capacity);
-            consumerXadd.compareAndSet(0, capacity);
+            producerXadd.compareAndSwap(0, capacity);
+            consumerXadd.compareAndSwap(0, capacity);
             for (int i = 0; i < capacity; ++i) {
                 items[i] = new Cell();
             }
@@ -127,7 +126,7 @@ public class LPRQueue<E> extends LPRQProducerRPad<E> implements ConcurrentQueue<
             this.producerXadd = Xadd.ofKind(kind);
             this.consumerXadd = Xadd.ofKind(kind);
 
-            consumerXadd.compareAndSet(0, capacity);
+            consumerXadd.compareAndSwap(0, capacity);
 
             for (int i = 0; i < capacity; ++i) {
                 items[i] = new Cell();
@@ -135,7 +134,7 @@ public class LPRQueue<E> extends LPRQProducerRPad<E> implements ConcurrentQueue<
 
             items[0].item = e;
             items[0].safeAndEpoch = new SafeAndEpoch(true, 1);
-            producerXadd.compareAndSet(0, capacity + 1);
+            producerXadd.compareAndSwap(0, capacity + 1);
         }
 
         public boolean casNext(CRQ<E> from, CRQ<E> to) {
@@ -161,7 +160,7 @@ public class LPRQueue<E> extends LPRQProducerRPad<E> implements ConcurrentQueue<
 
                 block: if ((item == null || isThreadToken(item))
                         && se.epoch() < cycle
-                        && (se.safe() || consumerXadd.get() <= producerIndex)) {
+                        && (se.safe() || consumerXadd.value() <= producerIndex)) {
 
                     if (!ITEM.compareAndSet(cell, item, token)) break block; //a later enqueue has claimed this slot
 
@@ -174,7 +173,7 @@ public class LPRQueue<E> extends LPRQProducerRPad<E> implements ConcurrentQueue<
                     if (ITEM.compareAndSet(cell, token, e)) return true; //linearization point
                 }
 
-                if (producerIndex - consumerXadd.get() >= capacity) { //is the queue full or?
+                if (producerIndex - consumerXadd.value() >= capacity) { //is the queue full or?
                     if (!closed) closed = true;
                     return false;
                 }
@@ -199,26 +198,26 @@ public class LPRQueue<E> extends LPRQProducerRPad<E> implements ConcurrentQueue<
                     Object item = cell.item;
                     SafeAndEpoch later = cell.safeAndEpoch;
 
-
                     if (se != later) continue;
 
                     long epoch = se.epoch();
-                    if (epoch == cycle && item != null && !isThreadToken(item)) { //item is present and we're on the right epoch
+                    boolean isThreadToken =  isThreadToken(item);
+                    if (epoch == cycle && item != null && !isThreadToken) { //item is present and we're on the right epoch
                         cell.item = null;
                         return (E) item;
-                    } else if (epoch <= cycle && (item == null || isThreadToken(item))) { //either no enqueue (on this epoch) has been made
+                    } else if (epoch <= cycle && (item == null || isThreadToken)) { //either no enqueue (on this epoch) has been made
                         //on this slot, or we have a lagging enqueuer
                         if (isThreadToken(item) && !ITEM.compareAndSet(cell, item, null)) continue; //if we have a lagging enqueuer , try to unlock this slot
                         //and move into an empty transition
                         if (SAFE_AND_EPOCH.compareAndSet(cell, se, new SafeAndEpoch(se.safe(), cycle))) break;
-                    } else if (epoch < cycle && !isThreadToken(item)) { //we have a lagging dequeuer , move this cell to an unsafe transition, so enqueuers
+                    } else if (epoch < cycle) { //we have a lagging dequeuer , move this cell to an unsafe transition, so enqueuers
                         //don't overwrite the value here
                         if(SAFE_AND_EPOCH.compareAndSet(cell, se, new SafeAndEpoch(false, se.epoch()))) break;
                     } else break;
 
                 }
 
-                if (producerXadd.get() <= consumerIndex + 1){
+                if (producerXadd.value() <= consumerIndex + 1){
                     fixState();
                     return null; //queue is empty
                 }
@@ -228,11 +227,11 @@ public class LPRQueue<E> extends LPRQProducerRPad<E> implements ConcurrentQueue<
 
         void fixState() {
             for (;;) {
-                long t = producerXadd.get();
-                long h = consumerXadd.get();
-                if (producerXadd.get() != t) continue;
+                long t = producerXadd.value();
+                long h = consumerXadd.value();
+                if (producerXadd.value() != t) continue;
                 if (!closed && h > t) {
-                    if (producerXadd.compareAndSet(t, h)) break;
+                    if (producerXadd.compareAndSwap(t, h)) break;
                     continue;
                 }
                 break;

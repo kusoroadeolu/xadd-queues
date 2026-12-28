@@ -38,7 +38,6 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
             Node<E> tail = tailRef.getVolatile();
             Node<E> next = tail.next;
             if (next == null) {
-
                 if (tail.casNext(null, node)) {
                     tailRef.compareAndSet(tail, node);
                     break;
@@ -132,8 +131,13 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
             if (consumerCellIndex >= frozenProducerCellIndex) {
                 node.cmpXchg(basket, brokenBasket());
                 if (next != null) {
-                    node.selfLinkPlain(); //only self link node once this basket is truly broken
                     headRef.compareAndSet(node, next);
+
+                    if (tailRef.getVolatile() == node)
+                        tailRef.compareAndSet(node, next);
+                    //try advance head and tail before self linking to maintain lock freedom
+
+                    node.selfLinkPlain(); //only self link node once this basket is truly broken
                 }
                 return null;
             }

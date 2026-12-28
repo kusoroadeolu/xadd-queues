@@ -6,6 +6,7 @@ import io.github.kusoroadeolu.atomica.VarHandleUtils;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 //My customized variant of the paper "The Baskets Queue"
 //which rather than an implicit basket structure
@@ -25,7 +26,7 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
     static final Basket<?> BROKEN_BASKET = new Basket<>(null);
 
     public BasketFAAQueue() {
-        var node = new Node<E>(null);
+        var node = new Node<E>(BROKEN_ITEM, brokenBasket());
         tailRef = new PaddedAtomicRef<>(node);
         headRef = new PaddedAtomicRef<>(node);
     }
@@ -37,21 +38,26 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
             Node<E> tail = tailRef.getVolatile();
             Node<E> next = tail.next;
             if (next == null) {
+
                 if (tail.casNext(null, node)) {
                     tailRef.compareAndSet(tail, node);
                     break;
                 }
 
                 Node<E> n = tail.next;
+
+                if (n == tail)
+                    continue; //self link; restart
+
                 Basket<E> basket = n.basket;
+
                 if (basket == null) {
                     if ((basket = (n.cmpXchg(null, new Basket<>(e)))) == null) break;
                 }
 
-                if (basket == BROKEN_BASKET) {
+                if (basket == brokenBasket()) {
                     continue;
                 }
-
 
                 for (;;) {
                     int producerIndex = basket.fetchAndAddProducerIndex();
@@ -62,7 +68,8 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
                 }
 
             }
-            else
+
+            else if (tail != next)
                 tailRef.compareAndSet(tail, next);
 
         }
@@ -80,26 +87,27 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
             // Item -> Basket -> retry if fail
             Object item = head.item;
 
-            if (item != null || next == null) { //if not sentinel node or is end of list
-                if (item != BROKEN_ITEM && head.casItem(item, BROKEN_ITEM)) {
-                    seen = item;
-                    break;
-                }
-
-                seen = tryDequeueFromBasket(head);
-
-                if ((next == null && (next = head.next) == null) || seen != null)
-                    break;
+            if (item != BROKEN_ITEM && head.casItem(item, BROKEN_ITEM)) {
+                seen = item;
+                break;
             }
 
-            headRef.compareAndSet(head, next);
+            seen = tryDequeueFromBasket(head, next);
+
+            if (seen != null || (next = head.next) == null)
+                break;
+
+
+            if (head != next) // don't cas on self link
+                headRef.compareAndSet(head, next);
         }
 
         return (E) seen;
     }
 
-    Object tryDequeueFromBasket(Node<E> node) {
+    Object tryDequeueFromBasket(Node<E> node, Node<E> next) {
         Basket<E> basket = node.basket;
+
         if (basket == null){
             if ((basket = node.cmpXchg(null, brokenBasket())) == null) return null;
         }
@@ -109,7 +117,6 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
         int producerIndex = basket.producerIndex;
 
         if (!Basket.isDeletedBitSet(producerIndex)) {
-         //   for (int i = BACKOFF_SPINS; i >= 0; --i) Thread.onSpinWait(); //backoff, to let producers make a bit of progress
             for (;;) {
                 producerIndex = basket.producerIndex;
                 if (Basket.isDeletedBitSet(producerIndex)) break;
@@ -124,6 +131,10 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
             int consumerCellIndex = basket.fetchAndAddConsumerIndex();
             if (consumerCellIndex >= frozenProducerCellIndex) {
                 node.cmpXchg(basket, brokenBasket());
+                if (next != null) {
+                    node.selfLinkPlain(); //only self link node once this basket is truly broken
+                    headRef.compareAndSet(node, next);
+                }
                 return null;
             }
 
@@ -147,6 +158,12 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
         volatile Basket<E> basket; //null on initialization,
         volatile Node<E> next;
 
+
+        Node(Object item, Basket<E> basket) {
+            BASKET.set(this, basket);
+            ITEM.set(this, item);
+        }
+
         Node(E item) {
             ITEM.set(this, item);
         }
@@ -157,6 +174,10 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
 
         Basket<E> cmpXchg(Basket<E> from, Basket<E> to) {
             return (Basket<E>) BASKET.compareAndExchange(this, from, to);
+        }
+
+        void selfLinkPlain() {
+            NEXT.set(this, this);
         }
 
         boolean casNext(Node<E> from, Node<E> to) {
@@ -180,9 +201,9 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
         final static int DELETED_BIT_SHIFT = 31,
                 FROZEN_INDEX_SHIFT = 26;
 
-        Basket(E item) {
+        Basket(E cellItem) {
             cells = new Object[CELLS_SIZE];
-            cells[0] = item;
+            cells[0] = cellItem;
             PRODUCER_INDEX.set(this, 1);
         }
 

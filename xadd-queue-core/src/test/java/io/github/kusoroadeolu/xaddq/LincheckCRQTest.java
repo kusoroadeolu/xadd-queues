@@ -28,9 +28,10 @@ public class LincheckCRQTest {
     @Test
     void ensureNoLostWrites() {
         Lincheck.runConcurrentTest(() -> {
-            LPRQueue.CRQ<Integer> q = new LPRQueue.CRQ<>(2, k);
+            BasketFAAQueue<Integer> q = new BasketFAAQueue<>();
             q.enqueue(1);
             q.enqueue(2);
+            q.enqueue(3);;
             Runnable r = () -> {
                 Integer i = q.dequeue();
                 Assertions.assertNotNull(i);
@@ -38,12 +39,15 @@ public class LincheckCRQTest {
 
             Thread t = new Thread(r);
             Thread t1 = new Thread(r);
+            Thread t2 = new Thread(r);
             t.start();
             t1.start();
+            t2.start();
 
             try {
                 t.join();
-                t.join();
+                t1.join();
+                t2.join();
             }catch (InterruptedException _){}
         });
     }

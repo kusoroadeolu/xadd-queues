@@ -10,7 +10,6 @@ import java.util.Objects;
 //My customized variant of the paper "The Baskets Queue"
 //which rather than an implicit basket structure
 // uses a logical basket consisting of a fixed size and 2 indexes for enqueuers and dequeuers
-
 public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
 
     final PaddedAtomicRef<Node<E>> tailRef;
@@ -25,11 +24,11 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
     static final Basket<?> BROKEN_BASKET = new Basket<>(null);
 
     public BasketFAAQueue() {
+        //Sentinel head can never hold a live item
         var node = new Node<>(BROKEN_ITEM, brokenBasket());
         tailRef = new PaddedAtomicRef<>(node);
         headRef = new PaddedAtomicRef<>(node);
     }
-    //Sentinel head can never hold a live item
     @Override
     public boolean enqueue(E e) {
         Node<E> node = new Node<>(Objects.requireNonNull(e));
@@ -71,7 +70,10 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
                 continue;
             }
 
-            p = q;
+            p = q; //ideally in the case of a restart,
+            // we shouldn't walk the whole list when we
+            //don't have to
+            //should definitely improve this
         }
 
         return true;

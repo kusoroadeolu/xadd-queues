@@ -1,14 +1,14 @@
 # Xadd Queues
-This project implements two concurrent unbounded fifo queues:
+This project implements different concurrent unbounded fifo queues which try to exploit the `fetch-and-add` instruction
+in different ways.
 - [LPRQueue.java](https://nikitakoval.org/publications/ppopp23-lprq.pdf)
 - [FAAArrayQueue.java](https://concurrencyfreaks.blogspot.com/2016/11/faaarrayqueue-mpmc-lock-free-queue-part.html)
 
-which mainly use `fetchAndIncrement()` to obtain indices to enqueue and dequeue elements to/from.
+Initially, the major goal of this project is mainly to benchmark the performance of my [AggregatingFetchAndAdd](https://github.com/kusoroadeolu/aggregating-funnel-counters)
+against the provided fetchAndAdd cpu instruction when they are implemented in real datastructures (fifo queues in this case). Though
+this might change with time
 
-The major goal of this project is mainly to benchmark the performance of my [AggregatingFetchAndAdd](https://github.com/kusoroadeolu/aggregating-funnel-counters)
-against the provided fetchAndAdd cpu instruction when they are implemented in real datastructures (fifo queues in this case)
-
-The implementations of these papers are in the `xadd-queue-core` module.
+The implementations of these papers and some custom ones are in the `xadd-queue-core` module.
 
 ### Benchmark setup
 - **Threads:** 8
@@ -38,4 +38,4 @@ cd xadd-queue-jmh
 java -jar target/benchmark.jar
 ```
 
-**NOTE:** If you're running these benchmarks on a computer with a different cpu count, I'd suggest you tweak the thread counts to match the number of cores present in your PC before running.
+**NOTE:** If you're running these benchmarks on a machine with a different cpu count, I'd suggest you tweak the thread counts to match the number of cores present in your PC before running.

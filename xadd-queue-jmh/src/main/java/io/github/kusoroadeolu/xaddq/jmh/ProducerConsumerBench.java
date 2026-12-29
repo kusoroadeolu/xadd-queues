@@ -28,7 +28,7 @@ public class ProducerConsumerBench {
 
     @State(Scope.Benchmark)
     public static class QueueState {
-        @Param({"BasketQueue"})
+        @Param({"MSQueue", "BasketQueue"})
         public String queueType;
 
         @Param({"50"})
@@ -107,27 +107,27 @@ public class ProducerConsumerBench {
         }
     }
 
-//    @Benchmark
-//    @Group("producerConsumer")
-//    @GroupThreads(4)
-//    public void producer(QueueState s) {
-//        s.queue.enqueue(PAYLOAD);
-//        randomWork(s.additionalWork);
-//    }
-//
-//    @Benchmark
-//    @Group("producerConsumer")
-//    @GroupThreads(4)
-//    public void consumer(QueueState s, ConsumerCounters c, Blackhole bh) {
-//        Object o = s.queue.dequeue();
-//        if (o != null) {
-//            c.successfulDeq++;
-//            bh.consume(o);
-//        } else {
-//            c.queueEmpty++;
-//        }
-//        randomWork(s.additionalWork);
-//    }
+    @Benchmark
+    @Group("producerConsumer")
+    @GroupThreads(6)
+    public void producer(QueueState s) {
+        s.queue.enqueue(PAYLOAD);
+        randomWork(s.additionalWork);
+    }
+
+    @Benchmark
+    @Group("producerConsumer")
+    @GroupThreads(2)
+    public void consumer(QueueState s, ConsumerCounters c, Blackhole bh) {
+        Object o = s.queue.dequeue();
+        if (o != null) {
+            c.successfulDeq++;
+            bh.consume(o);
+        } else {
+            c.queueEmpty++;
+        }
+        randomWork(s.additionalWork);
+    }
 
     void main() throws Exception {
         Options opt = new OptionsBuilder()

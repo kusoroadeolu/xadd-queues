@@ -16,16 +16,16 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
     final PaddedAtomicRef<Node<E>> tailRef;
     final PaddedAtomicRef<Node<E>> headRef;
 
-    static final int CELLS_SIZE = 16, BACKOFF_SPINS = 16;
+    static final int CELLS_SIZE = 16;
     static final Object
              // basket field was cas'd from null to deleted, one way to mark a node as deleted
             BROKEN_CELL = new Object(), // cell index was cas'd by a dequeuer from null to broken, in the case of a slow arriving enqueuer
-            BROKEN_ITEM = new Object();
+            BROKEN_ITEM = null;
 
     static final Basket<?> BROKEN_BASKET = new Basket<>(null);
 
     public BasketFAAQueue() {
-        var node = new Node<E>(BROKEN_ITEM, brokenBasket());
+        var node = new Node<>(BROKEN_ITEM, brokenBasket());
         tailRef = new PaddedAtomicRef<>(node);
         headRef = new PaddedAtomicRef<>(node);
     }
@@ -179,11 +179,6 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
 
         Node(E item) {
             ITEM.set(this, item);
-        }
-
-        public void print() {
-            Node<E> n = next;
-            IO.println(n == null ? null : next.toString());
         }
 
         boolean casItem(Object from, Object to) {

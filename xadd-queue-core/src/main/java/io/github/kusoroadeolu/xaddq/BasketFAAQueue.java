@@ -16,11 +16,11 @@ public class BasketFAAQueue<E> implements ConcurrentQueue<E> {
     final PaddedAtomicRef<Node<E>> tailRef;
     final PaddedAtomicRef<Node<E>> headRef;
 
-    static final int CELLS_SIZE = 16;
+    static final int CELLS_SIZE = 4;
     static final Object
-             // basket field was cas'd from null to deleted, one way to mark a node as deleted
             BROKEN_CELL = new Object(), // cell index was cas'd by a dequeuer from null to broken, in the case of a slow arriving enqueuer
-            BROKEN_ITEM = null;
+            BROKEN_ITEM = null;              // basket field was cas'd from null | basket to broken, one way to mark a node as deleted
+
 
     static final Basket<?> BROKEN_BASKET = new Basket<>(null);
 

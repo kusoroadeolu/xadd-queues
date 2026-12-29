@@ -24,16 +24,17 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.github.kusoroadeolu </groupId>
-            <artifactId>atomica</artifactId>
-            <version>1.0.0</version>
-        </dependency>
-        <dependency>
             <groupId>org.jetbrains.lincheck</groupId>
             <artifactId>lincheck</artifactId>
             <version>4.0</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>io.github.kusoroadeolu </groupId>
+            <artifactId>atomica</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
         <!-- Source: https://mvnrepository.com/artifact/org.junit.jupiter/junit-jupiter-params -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

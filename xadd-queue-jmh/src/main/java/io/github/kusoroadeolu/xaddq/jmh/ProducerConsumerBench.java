@@ -28,7 +28,7 @@ public class ProducerConsumerBench {
 
     @State(Scope.Benchmark)
     public static class QueueState {
-        @Param({"MSQueue", "BasketQueue"})
+        @Param({"BasketQueue"})
         public String queueType;
 
         @Param({"50"})
@@ -109,7 +109,7 @@ public class ProducerConsumerBench {
 
     @Benchmark
     @Group("producerConsumer")
-    @GroupThreads(6)
+    @GroupThreads(4)
     public void producer(QueueState s) {
         s.queue.enqueue(PAYLOAD);
         randomWork(s.additionalWork);
@@ -117,7 +117,7 @@ public class ProducerConsumerBench {
 
     @Benchmark
     @Group("producerConsumer")
-    @GroupThreads(2)
+    @GroupThreads(4)
     public void consumer(QueueState s, ConsumerCounters c, Blackhole bh) {
         Object o = s.queue.dequeue();
         if (o != null) {

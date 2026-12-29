@@ -13,21 +13,44 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.ArrayDeque;
 import java.util.Queue;
 
-
+@ParameterizedClass
+@ValueSource(strings = {"BasketQueue", "LPRQueue"})
 public class LincheckQueueTests {
 
-    //Seems like @ParameterizedClass doesn't pair well with lincheck
-    public ConcurrentQueue<Integer> q = new BasketFAAQueue<>();
+    public final String type;
 
-    @Operation
-    public boolean enqueue(int i) {
-        return q.enqueue(i);
+    public LincheckQueueTests(String type) {
+        this.type = type;
     }
 
-    @Operation
-    public Integer dequeue() {
-        return q.dequeue();
+    public static class BasketQueueLincheckTest {
+        public ConcurrentQueue<Integer> q = new BasketFAAQueue<>();
+
+        @Operation
+        public boolean enqueue(int i) {
+            return q.enqueue(i);
+        }
+
+        @Operation
+        public Integer dequeue() {
+            return q.dequeue();
+        }
     }
+
+    public static class LPRQueueLincheckTest {
+        public ConcurrentQueue<Integer> q = new LPRQueue<>(Xadd.Kind.XADD);
+
+        @Operation
+        public boolean enqueue(int i) {
+            return q.enqueue(i);
+        }
+
+        @Operation
+        public Integer dequeue() {
+            return q.dequeue();
+        }
+    }
+
 
     @Test
     public void sequentialityStressTest() {
@@ -40,13 +63,18 @@ public class LincheckQueueTests {
                         .threads(3)
                         .operationsPerThread(4)
                 );
-        Lincheck.runConcurrentTest(settings, getClass());
+        Class<?> clazz;
+
+        if ("basketqueue".equalsIgnoreCase(type))
+            clazz = BasketQueueLincheckTest.class;
+        else
+            clazz = LPRQueueLincheckTest.class;
+
+        Lincheck.runConcurrentTest(settings, clazz);
     }
 
-
-    @ParameterizedTest
-    @ValueSource(strings = {"BasketQueue", "LPRQueue"})
-    public void stressTest(String type) {
+    @Test
+    public void stressTest() {
         Lincheck.runConcurrentTest(new LincheckSettings()
                 .strategy(new LincheckSettings.TestingStrategy.Stress()), () -> {
 
